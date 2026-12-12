@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="om">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restauranti Hamiltan — Google Sheets Sync</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f2f5f4; color: #222; }
+    header { background: #1b4332; color: #fff; padding: 14px; text-align: center; }
+    .container { max-width: 920px; margin: 16px auto; padding: 0 12px; }
+    .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    h2, h3 { margin-top: 0; color: #1b4332; }
+    input, select, button { padding: 9px 12px; margin: 4px 0; border-radius: 6px; border: 1px solid #ccc; font-size: 14px; }
+    button { background: #2d6a4f; color: #fff; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #1b4332; }
+    button.secondary { background: #457b9d; }
+    button.danger { background: #b00020; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .stat { background: #edf6f9; padding: 10px; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { border: 1px solid #ddd; padding: 7px; text-align: left; }
+    th { background: #e9ecef; }
+    .hidden { display: none; }
+    .sync-bar { font-size: 12px; padding: 6px 10px; border-radius: 6px; background: #e9f5ee; color: #1b4332; margin-top: 8px; }
+    .meta-note { font-size: 12px; color: #555; margin-top: 6px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Restauranti Hamiltan</h1>
+  <div>Google Sheets Real-Time Sync (Owner • Khat Seller • Storekeeper)</div>
+</header>
+
+<div class="container">
+  <!-- LOGIN -->
+  <div id="loginCard" class="card">
+    <h2>PIN Galchuun Seeni</h2>
+    <input type="password" id="pinInput" placeholder="PIN keessan galchaa" autocomplete="off" />
+    <button onclick="login()">Seeni</button>
+    <div id="loginSyncStatus" class="sync-bar">Sync status: Qophii eegaa jira...</div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appArea" class="hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div><strong id="roleTitle"></strong></div>
+        <div>
+          <button class="secondary" onclick="pullFromSheet(true)">Sync Now</button>
+          <button class="danger" onclick="logout()">Ba'i</button>
+        </div>
+      </div>
+      <div id="syncStatus" class="sync-bar">Google Sheet waliin wal-simsiifamaa jira...</div>
+    </div>
+
+    <!-- KHAT SECTION -->
+    <div id="khatSection" class="card">
+      <h2>Mana Caatii (Guyyaa Guyyaan — Store Hin Fayyadamu)</h2>
+      <div id="ownerKhatControls" class="hidden">
+        <h3>Caatii Dabaluu (Abbaa Qabeenyaa Qofa)</h3>
+        <input type="number" id="khatAddQty" placeholder="Lakkoofsa caatii (fkn 100)" min="1" />
+        <input type="number" id="khatBuyPrice" placeholder="Gatii bittaa tokkoo (fkn 100)" min="0" step="0.01" />
+        <input type="number" id="khatSellPrice" placeholder="Gatii gurgurtaa tokkoo (fkn 120)" min="0" step="0.01" />
+        <button onclick="addKhatStock()">Caatii Dabali</button>
+      </div>
+
+      <div class="grid" style="margin-top:12px;">
+        <div class="stat"><div>Caatii Hafe</div><strong id="khatRemaining">0</strong></div>
+        <div class="stat"><div>Kan Gurgurame</div><strong id="khatSold">0</strong></div>
+        <div class="stat" id="ownerProfitBox"><div>Bu'aa Guyyaa</div><strong id="khatProfit">0 ETB</strong></div>
+      </div>
+
+      <div id="sellerKhatControls" style="margin-top:14px;">
+        <button onclick="sellKhat()">Caatii 1 — Gurguri</button>
+        <span id="sellPriceLabel" style="margin-left:10px; font-weight:bold;"></span>
+      </div>
+
+      <div id="khatLogBox" class="hidden" style="margin-top:14px;">
+        <h3>Galmee Gurgurtaa Caatii (History)</h3>
+        <table>
+          <thead><tr><th>Yeroo</th><th>Bittaa</th><th>Gurgurtaa</th><th>Bu'aa</th><th>Hafe</th></tr></thead>
+          <tbody id="khatLogBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- STORE SECTION -->
+    <div id="storeSection" class="card">
+      <h2>Kuusaa Meeshaalee (Store)</h2>
+      <p style="font-size:13px; color:#555;">
+        <em>Hubachiisa:</em> Bishaan Haayilaand fi Lallaafaa Qaruuraa kallattiin gara mana nyaataatti galu.
+      </p>
+
+      <div id="ownerStoreControls" class="hidden">
+        <h3>Meeshaa Haaraa Dabaluu</h3>
+        <input type="text" id="newItemName" placeholder="Maqaa meeshaa" />
+        <select id="newItemUnit">
+          <option value="kg">kg</option>
+          <option value="litira">litira</option>
+          <option value="lakkoofsa/firoota">lakkoofsa/firoota</option>
+          <option value="kg, lakkoofsa/firoota">kg, lakkoofsa/firoota</option>
+          <option value="gatii">gatii</option>
+        </select>
+        <input type="number" id="newItemQty" placeholder="Hafe jalqabaa" step="0.01" />
+        <button onclick="addNewStoreItem()">Meeshaa Dabali</button>
+
+        <h3 style="margin-top:14px;">Hafe Meeshaa Jiru Irratti Dabaluu</h3>
+        <select id="ownerItemSelect"></select>
+        <input type="number" id="ownerAddQty" placeholder="Hamma dabalamu" step="0.01" />
+        <button onclick="ownerRestock()">Hafe Dabali</button>
+      </div>
+
+      <div id="keeperStoreControls" class="hidden">
+        <h3>Meeshaa Baasuu (Deduct Qofa)</h3>
+        <select id="deductVenue">
+          <option value="Hamiltan">Hamiltan (Restaurant)</option>
+          <option value="Afren Qallo">Afren Qallo (Cafe)</option>
+        </select>
+        <select id="keeperItemSelect"></select>
+        <input type="number" id="keeperDeductQty" placeholder="Hamma ba'u" step="0.01" />
+        <button onclick="keeperDeduct()">Hir'isi (Deduct)</button>
+      </div>
+
+      <h3>Tarree Meeshaalee Kuusaa</h3>
+      <table>
+        <thead><tr><th>#</th><th>Meeshaa</th><th>Safartuu</th><th>Hafe Ammaa</th></tr></thead>
+        <tbody id="storeTableBody"></tbody>
+      </table>
+
+      <div id="deductionLogBox" class="hidden" style="margin-top:14px;">
+        <h3>Ba'ii Meeshaa — History (Hamiltan vs Afren Qallo)</h3>
+        <table>
+          <thead><tr><th>Yeroo</th><th>Mana</th><th>Meeshaa</th><th>Hamma Ba'e</th></tr></thead>
+          <tbody id="deductionLogBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const GOOGLE_SHEET_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzppKIUS8q7z3AAgItX5cHdL0UPkkSEILUaC7z5S-9tcGP8U9LtEhAmhNHh3ZkzALXz/exec";
+
+// አዲስ ሚስጥራዊ PINዎች (እያንዳንዱ ሰው የራሱን ብቻ ያውቃል)
+const PINS = {
+  "4829": "owner",
+  "7391": "seller",
+  "6154": "keeper"
+};
+
+const DEFAULT_ITEMS = [
+  ["Paastaa", "lakkoofsa/firoota"], ["Sukkaara", "kg"], ["Zayita dhangala'aa", "litira"],
+  ["Zayita ciqoo", "litira"], ["Baaqelaa", "kg"], ["Qishira", "kg"],
+  ["Misira diimaa", "kg"], ["Misira guutuu", "kg"], ["Baala shaayii", "lakkoofsa/firoota"],
+  ["Mi'eessituu shaayii", "kg"], ["Ruuzii", "kg"], ["Ixaanii", "kg"],
+  ["Shiboo", "lakkoofsa/firoota"], ["Isboonjii", "lakkoofsa/firoota"], ["Mixmixaa", "kg"],
+  ["Lallaafaa Haayilaand", "lakkoofsa/firoota"], ["Max", "lakkoofsa/firoota"], ["Kinoo", "lakkoofsa/firoota"],
+  ["Laargoo", "litira"], ["Peestaalii gurraacha", "kg"], ["Halluu diimaa", "lakkoofsa/firoota"],
+  ["Halluu keelloo", "lakkoofsa/firoota"], ["Saamunaa", "lakkoofsa/firoota"], ["Soogidda", "lakkoofsa/firoota"],
+  ["Peestaalii adii", "kg"], ["Daakuu", "kg"], ["Sooyaa", "lakkoofsa/firoota"],
+  ["Buna maashinii", "kg, lakkoofsa/firoota"], ["Tikeetii", "lakkoofsa/firoota"], ["Lawuza caatii", "kg"],
+  ["Lawuza maashinii", "lakkoofsa/firoota"], ["Iskiriibtoo", "lakkoofsa/firoota"], ["Atara kikii", "kg"],
+  ["Ajaaksii", "lakkoofsa/firoota"], ["Istiknii", "lakkoofsa/firoota"], ["Hanqaaquu", "lakkoofsa/firoota"],
+  ["Shiroo", "kg"], ["Paawudarii", "lakkoofsa/firoota"], ["Timaatima", "kg"],
+  ["Shunkurtii", "kg"], ["Qaariyaa", "kg"], ["Qullubbii adii", "kg"],
+  ["Karoota", "kg"], ["Raafuu maraa", "lakkoofsa/firoota"], ["Raafuu gurraacha", "gatii"],
+  ["Qayisiri", "lakkoofsa/firoota"], ["Avokaadoo", "kg"]
+];
+
+function createDefaultState() {
+  return {
+    currentRole: null,
+    updatedAt: 0,
+    khat: { remaining: 0, sold: 0, buyPrice: 0, sellPrice: 120, profit: 0, logs: [] },
+    store: DEFAULT_ITEMS.map(([name, unit], i) => ({ id: i + 1, name, unit, qty: 0 })),
+    deductions: []
+  };
+}
+
+function normalizeStoreNames(storeList) {
+  const nameFixes = { 18: "Kinoo", 46: "Qayisiri" };
+  return (storeList || []).map(item => ({
+    ...item,
+    name: nameFixes[item.id] || item.name
+  }));
+}
+
+let state = JSON.parse(localStorage.getItem("hamiltan_sync_state") || "null") || createDefaultState();
+state.store = normalizeStoreNames(state.store);
+state.khat = { remaining: 0, sold: 0, buyPrice: 0, sellPrice: 120, profit: 0, logs: [], ...(state.khat || {}) };
+state.deductions = Array.isArray(state.deductions) ? state.deductions : [];
+
+function saveLocalState() {
+  localStorage.setItem("hamiltan_sync_state", JSON.stringify(state));
+}
+
+function setSyncMessage(msg) {
+  const s1 = document.getElementById("syncStatus");
+  const s2 = document.getElementById("loginSyncStatus");
+  if (s1) s1.textContent = msg;
+  if (s2) s2.textContent = msg;
+}
+
+async function pushToSheet() {
+  state.updatedAt = Date.now();
+  saveLocalState();
+  if (!GOOGLE_SHEET_WEB_APP_URL || GOOGLE_SHEET_WEB_APP_URL.includes("YOUR_WEB_APP_URL_HERE")) {
+    setSyncMessage("HUBACHIISA: GOOGLE_SHEET_WEB_APP_URL hin galchine (local qofa).");
+    return;
+  }
+  try {
+    setSyncMessage("Gara Google Sheet ergamaa jira...");
+    await fetch(GOOGLE_SHEET_WEB_APP_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "saveState",
+        state,
+        historySnapshot: {
+          savedAt: new Date().toISOString(),
+          khatLogs: state.khat.logs,
+          deductions: state.deductions
+        }
+      })
+    });
+    setSyncMessage("Google Sheet waliin wal-simsiifameera (" + new Date().toLocaleTimeString() + ")");
+  } catch (err) {
+    setSyncMessage("Sync dogoggora: Interneettii ykn URL ilaali.");
+  }
+}
+
+async function pullFromSheet(showAlert = false) {
+  if (!GOOGLE_SHEET_WEB_APP_URL || GOOGLE_SHEET_WEB_APP_URL.includes("YOUR_WEB_APP_URL_HERE")) return;
+  try {
+    const res = await fetch(GOOGLE_SHEET_WEB_APP_URL);
+    const json = await res.json();
+    if (json && json.ok && json.data) {
+      const keepRole = state.currentRole;
+      const remoteUpdated = json.data.updatedAt || 0;
+      const localUpdated = state.updatedAt || 0;
+      if (remoteUpdated >= localUpdated) {
+        const merged = { ...createDefaultState(), ...json.data, currentRole: keepRole };
+        merged.store = normalizeStoreNames(merged.store);
+        merged.khat = { remaining: 0, sold: 0, buyPrice: 0, sellPrice: 120, profit: 0, logs: [], ...(merged.khat || {}) };
+        merged.deductions = Array.isArray(merged.deductions) ? merged.deductions : [];
+        state = merged;
+        saveLocalState();
+        render();
+        setSyncMessage("Haaromsi Google Sheet irraa bu'eera (" + new Date().toLocaleTimeString() + ")");
+        if (showAlert) alert("Daataan Google Sheet irraa haaromfameera!");
+      }
+    }
+  } catch (e) {
+    setSyncMessage("Google Sheet irraa fudhachuu hin dandeenye.");
+  }
+}
+
+function login() {
+  const pin = document.getElementById("pinInput").value.trim();
+  const role = PINS[pin];
+  if (!role) return alert("PIN sirrii miti!");
+  state.currentRole = role;
+  saveLocalState();
+  document.getElementById("pinInput").value = "";
+  render();
+  pullFromSheet(false);
+}
+
+function logout() {
+  state.currentRole = null;
+  saveLocalState();
+  render();
+}
+
+function addKhatStock() {
+  if (state.currentRole !== "owner") return;
+  const qty = parseFloat(document.getElementById("khatAddQty").value);
+  const buy = parseFloat(document.getElementById("khatBuyPrice").value);
+  const sell = parseFloat(document.getElementById("khatSellPrice").value);
+  if (!qty || qty <= 0) return alert("Lakkoofsa caatii galchi.");
+  state.khat.remaining += qty;
+  if (!isNaN(buy) && buy >= 0) state.khat.buyPrice = buy;
+  if (!isNaN(sell) && sell > 0) state.khat.sellPrice = sell;
+  render();
+  pushToSheet();
+}
+
+function sellKhat() {
+  if (state.currentRole !== "seller" && state.currentRole !== "owner") return;
+  if (state.khat.remaining <= 0) return alert("Caatiin dhumeera!");
+  if (!confirm(`Caatii 1 gatii ${state.khat.sellPrice} ETB gurguruu ni mirkaneessitaa?`)) return;
+  const unitProfit = state.khat.sellPrice - state.khat.buyPrice;
+  state.khat.remaining -= 1;
+  state.khat.sold += 1;
+  state.khat.profit += unitProfit;
+  state.khat.logs.unshift({
+    time: new Date().toLocaleString(),
+    buy: state.khat.buyPrice,
+    sell: state.khat.sellPrice,
+    profit: unitProfit,
+    rem: state.khat.remaining
+  });
+  render();
+  pushToSheet();
+}
+
+function addNewStoreItem() {
+  if (state.currentRole !== "owner") return;
+  const name = document.getElementById("newItemName").value.trim();
+  const unit = document.getElementById("newItemUnit").value;
+  const qty = parseFloat(document.getElementById("newItemQty").value) || 0;
+  if (!name) return alert("Maqaa meeshaa galchi.");
+  const nextId = state.store.length ? Math.max(...state.store.map(x => x.id)) + 1 : 1;
+  state.store.push({ id: nextId, name, unit, qty });
+  document.getElementById("newItemName").value = "";
+  document.getElementById("newItemQty").value = "";
+  render();
+  pushToSheet();
+}
+
+function ownerRestock() {
+  if (state.currentRole !== "owner") return;
+  const id = parseInt(document.getElementById("ownerItemSelect").value, 10);
+  const addQty = parseFloat(document.getElementById("ownerAddQty").value);
+  if (!addQty || addQty <= 0) return alert("Hamma dabalamu galchi.");
+  const item = state.store.find(x => x.id === id);
+  if (!item) return;
+  item.qty = +(item.qty + addQty).toFixed(2);
+  document.getElementById("ownerAddQty").value = "";
+  render();
+  pushToSheet();
+}
+
+function keeperDeduct() {
+  if (state.currentRole !== "keeper" && state.currentRole !== "owner") return;
+  const venue = document.getElementById("deductVenue").value;
+  const id = parseInt(document.getElementById("keeperItemSelect").value, 10);
+  const qty = parseFloat(document.getElementById("keeperDeductQty").value);
+  if (!qty || qty <= 0) return alert("Hamma ba'u galchi.");
+  const item = state.store.find(x => x.id === id);
+  if (!item) return;
+  if (item.qty < qty) return alert(`Hafe gahaan hin jiru! Hafe: ${item.qty} ${item.unit}`);
+  item.qty = +(item.qty - qty).toFixed(2);
+  state.deductions.unshift({
+    time: new Date().toLocaleString(),
+    venue,
+    itemName: item.name,
+    unit: item.unit,
+    qty
+  });
+  document.getElementById("keeperDeductQty").value = "";
+  render();
+  pushToSheet();
+}
+
+function render() {
+  const role = state.currentRole;
+  document.getElementById("loginCard").classList.toggle("hidden", !!role);
+  document.getElementById("appArea").classList.toggle("hidden", !role);
+  if (!role) return;
+
+  const titles = {
+    owner: "Abbaa Qabeenyaa (Owner)",
+    seller: "Gurguraa Caatii (Seller)",
+    keeper: "Eegduu Kuusaa (Storekeeper)"
+  };
+  document.getElementById("roleTitle").textContent = titles[role];
+
+  document.getElementById("khatSection").classList.toggle("hidden", role === "keeper");
+  document.getElementById("storeSection").classList.toggle("hidden", role === "seller");
+
+  document.getElementById("ownerKhatControls").classList.toggle("hidden", role !== "owner");
+  document.getElementById("sellerKhatControls").classList.toggle("hidden", role === "keeper");
+  document.getElementById("ownerProfitBox").classList.toggle("hidden", role !== "owner");
+  document.getElementById("khatLogBox").classList.toggle("hidden", role !== "owner");
+
+  document.getElementById("ownerStoreControls").classList.toggle("hidden", role !== "owner");
+  document.getElementById("keeperStoreControls").classList.toggle("hidden", role !== "keeper");
+  document.getElementById("deductionLogBox").classList.toggle("hidden", role !== "owner");
+
+  document.getElementById("khatRemaining").textContent = state.khat.remaining;
+  document.getElementById("khatSold").textContent = state.khat.sold;
+  document.getElementById("khatProfit").textContent = `${state.khat.profit} ETB`;
+  document.getElementById("sellPriceLabel").textContent = `Gatii: ${state.khat.sellPrice} ETB`;
+
+  document.getElementById("khatLogBody").innerHTML = state.khat.logs.map(l =>
+    `<tr><td>${l.time}</td><td>${l.buy}</td><td>${l.sell}</td><td>${l.profit}</td><td>${l.rem}</td></tr>`
+  ).join("");
+
+  const storeBody = document.getElementById("storeTableBody");
+  const ownerSel = document.getElementById("ownerItemSelect");
+  const keeperSel = document.getElementById("keeperItemSelect");
+  ownerSel.innerHTML = "";
+  keeperSel.innerHTML = "";
+
+  storeBody.innerHTML = state.store.map(item => {
+    const opt = `<option value="${item.id}">${item.name} (${item.unit}) — Hafe: ${item.qty}</option>`;
+    ownerSel.insertAdjacentHTML("beforeend", opt);
+    keeperSel.insertAdjacentHTML("beforeend", opt);
+    return `<tr><td>${item.id}</td><td>${item.name}</td><td>${item.unit}</td><td><strong>${item.qty}</strong></td></tr>`;
+  }).join("");
+
+  document.getElementById("deductionLogBody").innerHTML = state.deductions.map(d =>
+    `<tr><td>${d.time}</td><td><strong>${d.venue}</strong></td><td>${d.itemName}</td><td>${d.qty} ${d.unit}</td></tr>`
+  ).join("");
+}
+
+setInterval(() => {
+  if (state.currentRole) pullFromSheet(false);
+}, 5000);
+
+render();
+pullFromSheet(false);
+</script>
+</body>
+</html>
